@@ -15,6 +15,7 @@ workspace, with a lock button and a delete button on each row.
 - **5 sessions per workspace, the rest folded** — the rest sit behind a
   "Show the remaining M" row that expands in place and collapses again on a second click.
   The 5 is fixed, matching the sidebar's own fold (``SESSION_WATERMARK_BASE = 5``).
+- **Bulk delete** — a checkbox at the left of every row; once something is selected an action bar appears at the bottom of the list (count / clear / delete selected). Deletion asks for confirmation, then processes each session in turn: the ones that can go enter the recycle bin, the ones that cannot are reported individually with their reason. Locked sessions cannot be checked — the Host refuses them anyway, so blocking the checkbox early saves selecting a batch only to find some of it undeletable.
 - **Lock** — a locked session cannot be deleted; the Host refuses too, so it is not just a disabled button.
   Click again to unlock.
 - **Delete with a second confirmation** — the row expands into a confirm bar that tells you exactly what

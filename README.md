@@ -28,12 +28,17 @@ DSH 本身没有「删除单个会话」：左侧列表只能归档会话，要�
 - **两层折叠，各管一件事**：
   - **点工作区标题行** → 整栏收起，只留一行标题（工作区多的时候靠它省滚动）。
     标题行带实心三角，展开 ▼ / 收起 ▶，支持 Enter 和空格。
-  - **点标题行右侧的 `5/8`** → 这一栏只露前 5 个，其余折起来。
-    这个 5 是固定的，和 DSH 左侧栏自身的折叠数字一致（`dsh-client-ui-workspace` 里
-    `SESSION_WATERMARK_BASE = 5`）—— 两边用同一个数，看起来才是一个东西。
-    想改成别的数字，得连 DSH 侧栏一起替换掉，代价远大于收益，所以没做成设置项。
+  - **点标题行右侧的「展开全部」** → 这一栏只露前 5 个，点一下变「收起」。
+    再点回到前 5 个。这个 5 是固定的，和 DSH 左侧栏自身的折叠数字一致
+    （`dsh-client-ui-workspace` 里 `SESSION_WATERMARK_BASE = 5`）—— 两边用同一个数，
+    看起来才是一个东西。想改成别的数字，得连 DSH 侧栏一起替换掉，代价远大于收益。
 - **排序**：列表头部可切「最新在前 / 最早在前」。**排序在截断之前做**，
   所以它决定默认露出来的那 5 个是谁：最新在前拿到最新 5 个，最早在前拿到最久 5 个。
+- **批量删除**：每行最左边有勾选框，勾上之后列表底部出现操作条，
+  显示已选数量、「清空」和「删除选中的」。点删除会先二次确认（写明会进缓冲站），
+  确认后逐个处理：能删的进缓冲站，删不掉的（锁着、正在跑）单独报原因，
+  不会笼统说一句「删除失败」。锁定的会话勾不上，因为宿主本来就会拒绝。
+  批量删进去的会话同样可以在缓冲站里回档。
 - **锁定**：点锁定后该行的删除和迁移都变灰，服务端也会拒绝（不是只靠界面禁用）。再次点击解锁。
 - **迁移到别的工作区**：每行一个下拉框，列出当前 DSH 的所有工作区；选中后行内弹出确认条，确认即迁。
   这是**真迁移**——磁盘上的日志目录会搬到新工作区对应的项目目录，会话头里的 `cwd` 也一起改写，
@@ -152,6 +157,7 @@ $DSH_HOME/sessions/<projectKey(cwd)>/<会话 id>/session.v4.jsonl.zstd
 | `POST /api/dsh-session-manager/settings` | `{ bufferHours }` 或 `{ reset: true }` |
 | `POST /api/dsh-session-manager/lock` | `{ sessionId, locked }` |
 | `POST /api/dsh-session-manager/delete` | `{ sessionId, title, workspaceId, workspaceTitle }` |
+| `POST /api/dsh-session-manager/delete-many` | `{ sessionIds, titles?, meta? }`，逐个处理并返回 `{ done, failed }` 两份清单 |
 | `POST /api/dsh-session-manager/restore` | `{ sessionId }` |
 | `POST /api/dsh-session-manager/purge` | `{ sessionId }`，缓冲站里立即彻底删除 |
 | `POST /api/dsh-session-manager/adopt` | `{ sessionId }`，把未分组会话按 cwd 挂回工作区 |
