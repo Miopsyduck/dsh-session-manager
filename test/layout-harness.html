@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>session-manager layout black-box test</title>
+<style>
+  /* 只复刻被测的那几条 CSS：网格列定义 + 批量条样式。
+     数值全部从 lib/client.js 的 pageStyles() 抄来，不走近似。 */
+  body {
+    margin: 0;
+    padding: 20px;
+    font: 13px/1.6 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    background: #1e1e1e;
+    color: #ddd;
+  }
+  .page { width: 720px; }
+  .list { display: flex; flex-direction: column; gap: 4px; }
+
+  /* ===== 被测量的关键规则 ===== */
+  .sessionRow {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    column-gap: 10px;
+    align-items: center;
+    padding: 7px 10px;
+    border-radius: 6px;
+    background: #2a2a2a;
+    border: 1px solid #3a3a3a;
+  }
+  .sessionMain { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+  .sessionTitle { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sessionMeta { font-size: 11px; color: #999; display: flex; gap: 8px; flex-wrap: wrap; }
+  .sessionActions { display: flex; align-items: center; gap: 6px; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 3px;
+    padding: 0 6px; height: 18px; border-radius: 4px;
+    background: #383838; font-size: 11px;
+  }
+  .bulkBar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    width: 100%;
+    box-sizing: border-box;
+    margin-top: 8px;
+    padding: 8px 10px;
+    border-radius: 6px;
+    background: #2a2a2a;
+    border: 1px solid #4a4a4a;
+  }
+  .bulkCell { grid-column: 1 / -1; }
+  .btn { height: 30px; padding: 0 12px; border-radius: 6px; border: 1px solid #444; background: transparent; color: #ccc; font-size: 12.5px; cursor: pointer; }
+  .btnDanger { background: #d33; border-color: #d33; color: #fff; font-weight: 600; }
+  .checkbox { width: 14px; height: 14px; margin: 0; }
+
+  #report { margin-top: 24px; padding: 12px; background: #111; border: 1px solid #333; border-radius: 6px; white-space: pre-wrap; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+  .fail { color: #f66; }
+  .ok { color: #6f6; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="list" id="list"></div>
+  <div id="report">running…</div>
+</div>
+
+<script>
+// 造 3 行会话；第 3 行勾选并挂批量条。用和真实组件一样的 DOM 结构。
+const list = document.getElementById('list')
+
+function makeRow(index, checked) {
+  const row = document.createElement('div')
+  row.className = 'sessionRow'
+  row.dataset.row = String(index)
+
+  const box = document.createElement('input')
+  box.type = 'checkbox'
+  box.className = 'checkbox'
+  box.checked = checked
+  row.appendChild(box)
+
+  const main = document.createElement('div')
+  main.className = 'sessionMain'
+  const title = document.createElement('span')
+  title.className = 'sessionTitle'
+  title.textContent = '你要完成一份中文翻译 + 校对任务'
+  const meta = document.createElement('span')
+  meta.className = 'sessionMeta'
+  const time = document.createElement('span')
+  time.textContent = '2天前'
+  const badge = document.createElement('span')
+  badge.className = 'badge'
+  badge.textContent = '它的目录属于 hpc'
+  meta.appendChild(time)
+  meta.appendChild(badge)
+  main.appendChild(title)
+  main.appendChild(meta)
+  row.appendChild(main)
+
+  const actions = document.createElement('div')
+  actions.className = 'sessionActions'
+  const b1 = document.createElement('button')
+  b1.className = 'btn'
+  b1.textContent = '迁到...'
+  const b2 = document.createElement('button')
+  b2.className = 'btn'
+  b2.textContent = '锁定'
+  actions.appendChild(b1)
+  actions.appendChild(b2)
+  row.appendChild(actions)
+
+  if (checked) {
+    const cell = document.createElement('div')
+    cell.className = 'bulkCell'
+    const bar = document.createElement('div')
+    bar.className = 'bulkBar'
+    const count = document.createElement('span')
+    count.textContent = '已选 1 个'
+    const clear = document.createElement('button')
+    clear.className = 'btn'
+    clear.textContent = '清空'
+    const del = document.createElement('button')
+    del.className = 'btn btnDanger'
+    del.textContent = '删除选中的'
+    bar.appendChild(count)
+    bar.appendChild(clear)
+    bar.appendChild(del)
+    cell.appendChild(bar)
+    row.appendChild(cell)
+  }
+
+  return row
+}
+
+list.appendChild(makeRow(1, false))
+list.appendChild(makeRow(2, false))
+list.appendChild(makeRow(3, true))
+
+// ===== 测量 =====
+const results = []
+function check(name, pass, detail) {
+  results.push({ name, pass, detail })
+}
+
+const rows = [...document.querySelectorAll('.sessionRow')]
+check('three rows rendered', rows.length === 3, String(rows.length))
+
+for (const row of rows) {
+  const n = row.dataset.row
+  const main = row.querySelector('.sessionMain')
+  const meta = row.querySelector('.sessionMeta')
+  const title = row.querySelector('.sessionTitle')
+  const actions = row.querySelector('.sessionActions')
+
+  const mainW = main.getBoundingClientRect().width
+  // 关键断言：主内容列必须有实际宽度。
+  // 坏掉时它会被压到接近 0（那个 bug 的表现就是文字竖排）。
+  check(`row ${n}: main column has usable width`, mainW > 250, `${mainW.toFixed(1)}px`)
+
+  // 标题必须是横着排的：高度接近单行（≤ 26px），不是几十上百像素的竖排
+  const titleH = title.getBoundingClientRect().height
+  check(`row ${n}: title is one line (not vertical text)`, titleH < 30, `${titleH.toFixed(1)}px`)
+
+  // 元信息那一行同理
+  const metaH = meta.getBoundingClientRect().height
+  check(`row ${n}: meta row is not squeezed`, metaH < 40, `${metaH.toFixed(1)}px`)
+
+  // 操作按钮不能被挤成窄条
+  const actionsW = actions.getBoundingClientRect().width
+  check(`row ${n}: actions keep their width`, actionsW > 80, `${actionsW.toFixed(1)}px`)
+}
+
+// 批量条那一条：必须横跨整行（宽度接近行内宽），且按钮排成一行
+{
+  const row = rows[2]
+  const rowW = row.getBoundingClientRect().width
+  const bar = row.querySelector('.bulkBar')
+  check('bulk bar exists on the checked row', bar !== null)
+  if (bar) {
+    const barW = bar.getBoundingClientRect().width
+    // 允许 padding/border 带来的少量差异
+    check('bulk bar spans the row width', barW > rowW * 0.9, `${barW.toFixed(1)} vs row ${rowW.toFixed(1)}`)
+    const barH = bar.getBoundingClientRect().height
+    // 三项内容一行放得下的话高度应该在 40~60 之间；超过 90 说明被挤成多行
+    check('bulk bar content fits one row', barH < 90, `${barH.toFixed(1)}px`)
+    const del = [...bar.querySelectorAll('button')].find((b) => b.textContent.includes('删除'))
+    check('delete button is reachable', del !== undefined)
+    if (del) {
+      const r = del.getBoundingClientRect()
+      check('delete button has real size', r.width > 60 && r.height > 20, `${r.width.toFixed(0)}x${r.height.toFixed(0)}`)
+    }
+  }
+}
+
+// 没有勾选的行不该有批量条
+{
+  const bar1 = rows[0].querySelector('.bulkBar')
+  check('unchecked rows have no bulk bar', bar1 === null)
+}
+
+// ===== 最关键的一条：勾选行不能被挤压 =====
+// 勾选与否不该改变任何一行的列宽。坏掉时第一列被批量条撑宽，
+// 中间那列（minmax(0,1fr)）被迫让位，勾选行会比未勾选行明显窄。
+// 这条比「绝对宽度」敏感得多 —— 批量条内容窄的时候也能抓出来。
+{
+  const plain = rows[0].querySelector('.sessionMain').getBoundingClientRect().width
+  const checkedRow = rows[2].querySelector('.sessionMain').getBoundingClientRect().width
+  const delta = Math.abs(plain - checkedRow)
+  check(
+    'checked row is not squeezed compared with unchecked rows',
+    delta < 1,
+    `plain ${plain.toFixed(1)} vs checked ${checkedRow.toFixed(1)} (delta ${delta.toFixed(1)})`,
+  )
+}
+
+// ===== 输出 =====
+const failed = results.filter((r) => !r.pass)
+const lines = results.map((r) => `${r.pass ? 'ok  ' : 'FAIL'}  ${r.name}${r.detail ? ' — ' + r.detail : ''}`)
+lines.push('')
+lines.push(`${results.length - failed.length}/${results.length} passed`)
+document.getElementById('report').textContent = lines.join('\n')
+document.getElementById('report').dataset.failed = String(failed.length)
+document.title = failed.length === 0 ? 'PASS' : 'FAIL:' + failed.map((f) => f.name).join('|')
+</script>
+</body>
+</html>
