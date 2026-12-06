@@ -48,6 +48,8 @@ DSH 本身没有「删除单个会话」：左侧列表只能归档会话，要�
 - **删除缓冲站**：二次确认通过的会话落到页面底部，同时**从左侧工作区列表消失**。
 - **回档**：缓冲期内点「回档」恢复原样——日志文件搬回原目录、解除归档，所以标题、位置、工作区归属都不变。
 - **缓冲时长可自定义**：默认 24 小时，填 0 就是二次确认后立即彻底删除。范围 0–720 小时。
+- **标题缓存时长可自定义**：默认 168 小时（7 天），填 0 就是完全不缓存。范围 0–8760 小时。
+  它不影响「改名后显示旧名字」——改名和迁移会精确作废对应缓存条目，TTL 只是兜底。
 - **到期真删**：宿主的定时器（每分钟巡检，启动 2 秒后先清一次上一轮的欠账）把到期条目的日志文件删掉、解除工作区归属、清空归档集合。
 
 ## 两段式删除具体做了什么
@@ -125,7 +127,7 @@ $DSH_HOME/sessions/<projectKey(cwd)>/<会话 id>/session.v4.jsonl.zstd
 ```json
 {
   "version": 1,
-  "settings": { "bufferHours": 24 },
+  "settings": { "bufferHours": 24, "titleCacheHours": 168 },
   "locks": ["session-…"],
   "buffer": [
     {
@@ -157,7 +159,7 @@ $DSH_HOME/sessions/<projectKey(cwd)>/<会话 id>/session.v4.jsonl.zstd
 | 路由 | 作用 |
 |---|---|
 | `POST /api/dsh-session-manager/state` | 拉全量数据（顺带补搬老条目、巡检一次缓冲站） |
-| `POST /api/dsh-session-manager/settings` | `{ bufferHours }` 或 `{ reset: true }` |
+| `POST /api/dsh-session-manager/settings` | `{ bufferHours }` / `{ titleCacheHours }` / `{ reset: true }`，字段可单独或一起提交 |
 | `POST /api/dsh-session-manager/lock` | `{ sessionId, locked }` |
 | `POST /api/dsh-session-manager/delete` | `{ sessionId, title, workspaceId, workspaceTitle }` |
 | `POST /api/dsh-session-manager/delete-many` | `{ sessionIds, titles?, meta? }`，逐个处理并返回 `{ done, failed }` 两份清单 |
@@ -184,11 +186,14 @@ $DSH_HOME/sessions/<projectKey(cwd)>/<会话 id>/session.v4.jsonl.zstd
 
 ## 已知限制
 
-- **重启 DSH 后第一次打开设置页（或第一次点删除/锁定）会慢 4~8 秒，之后就快了（40~60ms）。**
+- **重启 DSH 后第一次打开设置页（或第一次点删除/锁定）会慢几秒，之后就快了（40~60ms）。**
   这不是 bug，是冷缓存：DSH 的 `readTitleSnapshots` 为了拿到「会话标题」这一个字符串，
-  会把每个会话的完整日志读出来、把所有 zstd 帧解开。本机实测 47 个会话 / 165.6 MB 日志：
-  只读文件 107ms，**解压 3974ms**——成本几乎全在解压上。
-  插件缓存了标题（TTL 10 分钟），所以只有进程刚起来、缓存是空的那一次要真读一遍。
+  会把每个会话的完整日志读出来、把所有 zstd 帧解开。具体多久取决于你这台机器的
+  会话数和日志体积——**设置页顶部那张卡片会显示实时数字**，不是写死的。
+  拆开看，耗时几乎全在解压上（读文件本身很快）。
+  插件缓存了标题（**默认 7 天，可在设置页顶部那张卡片里改**，填 0 = 不缓存），
+  所以只有进程刚起来、缓存是空的那一次要真读一遍。改名和迁移会精确作废对应条目，
+  所以有效期长不会显示旧名字。
   详见 `lib/index.js` 文件头的「性能」一节，那里写了三种进一步优化的方案及各自代价。
 - 会话标题来自日志里的标题事件；从未生成过标题的会话显示「未命名」。
 - **迁移要重启 DSH 才会在左侧列表生效**：工作区索引是启动时的快照，不感知磁盘上 cwd 变了。

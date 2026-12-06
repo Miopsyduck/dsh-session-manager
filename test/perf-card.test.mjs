@@ -28,7 +28,7 @@ const check = (name, condition, detail) => {
 // ---------------------------------------------------------------- 源码断言
 const client = readFileSync(path.join(here, '..', 'lib', 'client.js'), 'utf8')
 
-const REQUIRED_KEYS = ['perf.title', 'perf.hint', 'perf.why', 'perf.after', 'perf.detail']
+const REQUIRED_KEYS = ['perf.title', 'perf.hint', 'perf.whyActual', 'perf.whyGeneric', 'perf.after', 'perf.detail']
 for (const key of REQUIRED_KEYS) {
   const count = (client.match(new RegExp(`'${key.replace('.', '\\.')}':`, 'g')) ?? []).length
   // 两种语言各一次
@@ -40,16 +40,25 @@ check('perf card is rendered in the page tree', client.includes("t('perf.title')
 check('perf card uses perfBody style', client.includes('style.perfBody'))
 check('perfBody style exists', client.includes('perfBody: {'))
 
-// 文案里不该有未替换的占位符（这些键都不接受变量）
+// 带变量的那几段必须真的有占位符，且不引用了不存在的变量名。
+// perf.whyGeneric 是「拿不到实时数字」时的退路，故意不带变量。
 {
-  const badPlaceholders = []
-  for (const key of REQUIRED_KEYS) {
-    const match = client.match(new RegExp(`'${key.replace('.', '\\.')}':\\s*'((?:[^'\\\\]|\\\\.)*)'`))
-    if (match === null) continue
-    if (/\{\w+\}/.test(match[1])) badPlaceholders.push(key)
+  const zhStart = client.indexOf('      zh: {')
+  const zhEnd = client.indexOf('    function format', zhStart)
+  const zh = client.slice(zhStart, zhEnd)
+  const pick = (key) => {
+    const match = zh.match(new RegExp(`'${key.replace('.', '\\.')}':\\s*'((?:[^'\\\\]|\\\\.)*)'`))
+    return match === null ? '' : match[1]
   }
-  check('perf strings carry no unreplaced placeholders', badPlaceholders.length === 0, badPlaceholders)
+  check('perf.whyActual has both placeholders',
+    pick('perf.whyActual').includes('{sessions}') && pick('perf.whyActual').includes('{size}'),
+    pick('perf.whyActual').slice(0, 60))
+  check('perf.whyGeneric has no placeholders', !/\{\w+\}/.test(pick('perf.whyGeneric')), pick('perf.whyGeneric').slice(0, 60))
+  check('perf.detail has the hours placeholder', pick('perf.detail').includes('{hours}'), pick('perf.detail').slice(0, 60))
 }
+
+// 占位符规则在下面第 8 条那一段里按「该带变量的 vs 不该带变量的」分别断言，
+// 这里不再一刀切地禁止占位符 —— perf.whyActual 和 perf.detail 本来就要带变量。
 
 // ---------------------------------------------------------------- 真渲染
 const CHROME_CANDIDATES = [
@@ -94,9 +103,9 @@ body { margin:0; padding:20px; background:#1e1e1e; color:#ddd;
   <div class="card" id="perfCard">
     <h3 class="cardTitle" id="perfTitle">${pick('perf.title')}</h3>
     <p class="cardHint" id="perfHint">${pick('perf.hint')}</p>
-    <p class="perfBody" id="perfWhy">${pick('perf.why')}</p>
+    <p class="perfBody" id="perfWhy">${pick('perf.whyActual').replace('{sessions}', '12').replace('{size}', '40 MB')}</p>
     <p class="perfBody" id="perfAfter">${pick('perf.after')}</p>
-    <p class="cardHint" id="perfDetail">${pick('perf.detail')}</p>
+    <p class="cardHint" id="perfDetail">${pick('perf.detail').replace('{hours}', '168')}</p>
   </div>
 </div>
 <div id="report">running…</div>
@@ -109,7 +118,12 @@ const texts = ['perfTitle','perfHint','perfWhy','perfAfter','perfDetail']
 check('all five paragraphs have text', texts.every((t) => t.length > 0), texts.map((t) => t.length).join(','))
 check('title is the expected string', texts[0] === '首次打开为什么慢', texts[0])
 check('why paragraph mentions zstd', texts[2].includes('zstd'), texts[2].slice(0, 40))
-check('why paragraph mentions the size', /16[0-9] MB|165/.test(texts[2]), texts[2].slice(0, 60))
+// 这一段现在用宿主实时算的 {sessions} / {size}；测试里塞的是 12 和 40 MB，
+// 断言两个占位符都被真实值替换掉了（没有残留 {xxx}）。
+check('why paragraph has the session count substituted', texts[2].includes('12 个会话'), texts[2].slice(0, 80))
+check('why paragraph has the size substituted', texts[2].includes('40 MB'), texts[2].slice(0, 80))
+check('why paragraph leaves no raw placeholder', !/\{\w+\}/.test(texts[2]), texts[2].slice(0, 80))
+check('detail paragraph has hours substituted', texts[4].includes('168'), texts[4].slice(0, 80))
 
 const card = document.getElementById('perfCard')
 const cardRect = card.getBoundingClientRect()
