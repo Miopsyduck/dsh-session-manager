@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>menu-row-harness</title>
+<style>
+  :root {
+    --dsw-alias-interactive-bg-hover: rgba(38, 49, 72, 0.06);
+    --dsw-alias-label-primary: #1c1f26;
+    --dsw-alias-label-secondary: #6b7280;
+    --dsw-radius-sm: 6px;
+    --dsw-radius-lg: 10px;
+  }
+  body {
+    margin: 0;
+    padding: 24px;
+    background: #fff;
+    font: 13px/1.6 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  }
+  .menu {
+    width: 236px;
+    padding: 6px;
+    border: 1px solid #e5e7eb;
+    border-radius: var(--dsw-radius-lg);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.12);
+  }
+  /* 近似 DSH 自带菜单项：18px 图标位 + 10px 间距 + 7px/10px 内边距 */
+  .builtin {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 7px 10px;
+    font-size: 13px;
+    line-height: 1.4;
+    color: var(--dsw-alias-label-primary);
+    border: 0;
+    background: transparent;
+    border-radius: var(--dsw-radius-sm);
+    cursor: pointer;
+    text-align: left;
+  }
+  .builtin:hover { background: var(--dsw-alias-interactive-bg-hover); }
+  .icon {
+    width: 18px;
+    height: 18px;
+    flex: 0 0 18px;
+    border-radius: 4px;
+    background: #9aa3b2;
+    opacity: 0.75;
+  }
+  .gap { height: 6px; }
+
+  /* .mine 的声明在运行时由 blackbox 脚本从 client.js 注入 */
+  #report {
+    margin-top: 18px;
+    padding: 12px;
+    background: #111;
+    color: #ddd;
+    border-radius: 6px;
+    white-space: pre-wrap;
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 12px;
+  }
+</style>
+</head>
+<body>
+<div class="menu" id="menu">
+  <button class="builtin" id="copy" type="button"><span class="icon"></span><span>复制 Session ID</span></button>
+  <div class="gap"></div>
+  <button class="builtin" id="open" type="button"><span class="icon"></span><span>在应用中打开</span></button>
+  <div class="gap"></div>
+  <!-- 我们的那一行：没有图标（和 DSH 自带的纯文字项一致），靠 CSS 变量取色 -->
+  <button class="mine" id="mine" type="button" role="menuitem">删除这个会话</button>
+  <div class="gap"></div>
+  <button class="builtin" id="archive" type="button"><span class="icon"></span><span>归档会话</span></button>
+</div>
+<div id="report">running…</div>
+<script>
+  window.onerror = function (message, source, line) {
+    document.getElementById('report').textContent = 'JS ERROR: ' + message + ' @line ' + line
+    document.title = 'ERROR'
+  }
+
+  var results = []
+  function check(name, pass, detail) {
+    results.push({ name: name, pass: pass, detail: detail })
+  }
+
+  /**
+   * 从主页面读出注入进来的 .mine 规则，应用到悬停态。
+   * 规则由 blackbox 脚本写进 <style id="injected">，这里只是把它标成"悬停中"。
+   */
+  function applyHover() {
+    var style = document.getElementById('injected')
+    if (style === null) {
+      check('injected style block exists', false, 'missing <style id="injected">')
+      return false
+    }
+    var rules = style.sheet ? style.sheet.cssRules : []
+    var found = null
+    for (var i = 0; i < rules.length; i += 1) {
+      if (rules[i].selectorText === '.mine-hover') { found = rules[i]; break }
+    }
+    if (found === null) {
+      check('hover rule exists in the injected stylesheet', false, 'no .mine-hover rule')
+      return false
+    }
+    document.getElementById('mine').style.cssText = found.style.cssText
+    return true
+  }
+
+  function run() {
+    var copy = document.getElementById('copy')
+    var mine = document.getElementById('mine')
+    var archive = document.getElementById('archive')
+
+    if (!applyHover()) {
+      finish()
+      return
+    }
+
+    var mineStyle = getComputedStyle(mine)
+
+    // 1. 悬停时真的有底色（不能是透明的）
+    check(
+      'hovered row paints a background',
+      mineStyle.backgroundColor !== 'rgba(0, 0, 0, 0)' && mineStyle.backgroundColor !== 'transparent',
+      mineStyle.backgroundColor
+    )
+
+    // 2. 行高要和自带项一致，否则看起来"矮一截"
+    var copyRect = copy.getBoundingClientRect()
+    var mineRect = mine.getBoundingClientRect()
+    var archiveRect = archive.getBoundingClientRect()
+    check(
+      'row height matches the built-in items',
+      Math.abs(copyRect.height - mineRect.height) <= 2,
+      copyRect.height.toFixed(1) + ' vs ' + mineRect.height.toFixed(1)
+    )
+
+    // 3. 左边要对齐（没有图标时不缩进，和纯文字项一致）
+    check(
+      'left edge aligns with the menu rows',
+      Math.abs(copyRect.left - mineRect.left) <= 4,
+      copyRect.left.toFixed(1) + ' vs ' + mineRect.left.toFixed(1)
+    )
+
+    // 4. 宽度要撑满，不能缩成一段
+    check(
+      'row spans the full menu width',
+      Math.abs(copyRect.width - mineRect.width) <= 2,
+      copyRect.width.toFixed(1) + ' vs ' + mineRect.width.toFixed(1)
+    )
+
+    // 5. 字号一致
+    check(
+      'font size matches',
+      mineStyle.fontSize === getComputedStyle(copy).fontSize,
+      mineStyle.fontSize + ' vs ' + getComputedStyle(copy).fontSize
+    )
+
+    // 6. 圆角一致（悬停块要有圆角，不然是个方块）
+    check(
+      'border radius matches',
+      mineStyle.borderRadius === getComputedStyle(copy).borderRadius,
+      mineStyle.borderRadius + ' vs ' + getComputedStyle(copy).borderRadius
+    )
+
+    // 7. 不能是「一个字一行」的竖排
+    check(
+      'label does not wrap vertically',
+      mineRect.height < mineRect.width && mine.getClientRects().length === 1,
+      mineRect.width.toFixed(0) + 'x' + mineRect.height.toFixed(0) + ', rects=' + mine.getClientRects().length
+    )
+
+    // 8. 位置在归档上面（顺序断言，靠 DOM 顺序验证）
+    check(
+      'sits above the archive row',
+      mineRect.top < archiveRect.top,
+      mineRect.top.toFixed(0) + ' < ' + archiveRect.top.toFixed(0)
+    )
+
+    finish()
+  }
+
+  function finish() {
+    var failed = results.filter(function (r) { return !r.pass })
+    var lines = results.map(function (r) {
+      return (r.pass ? 'ok  ' : 'FAIL') + '  ' + r.name + (r.detail ? ' — ' + r.detail : '')
+    })
+    document.getElementById('report').textContent = lines.join('\n') + '\n\n' +
+      (results.length - failed.length) + '/' + results.length + ' passed'
+    document.title = failed.length === 0 ? 'PASS' : 'FAIL'
+  }
+
+  run()
+</script>
+</body>
+</html>
