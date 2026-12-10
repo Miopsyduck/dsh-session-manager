@@ -45,6 +45,10 @@ DSH 本身没有「删除单个会话」：左侧列表只能归档会话，要�
   这是**真迁移**——磁盘上的日志目录会搬到新工作区对应的项目目录，会话头里的 `cwd` 也一起改写，
   否则 DSH 下次按 cwd 过滤时会把你搬过的会话摘掉。详见下面的「迁移到底做了什么」。
 - **删除要二次确认**：点删除先在行内展开确认条，写明这个会话会进缓冲站、多少小时内可回档；缓冲时长为 0 时确认文案直接说「无法撤销」。
+- **左侧会话右键菜单多一行「删除这个会话」**：不用先进设置页。菜单项不支持内联确认，
+  所以确认环节交给缓冲站本身——删完立刻弹一条提示，写明多少小时内可回档。
+  这一行排在 DSH 自带的「归档」上面、复制会话 ID 下面（`order: 550`）。
+  锁定的会话会报 `locked`，跑着回合的报 `liveBlocked`，都不会真删。
 - **删除缓冲站**：二次确认通过的会话落到页面底部，同时**从左侧工作区列表消失**。
 - **回档**：缓冲期内点「回档」恢复原样——日志文件搬回原目录、解除归档，所以标题、位置、工作区归属都不变。
 - **缓冲时长可自定义**：默认 24 小时，填 0 就是二次确认后立即彻底删除。范围 0–720 小时。
@@ -161,7 +165,7 @@ $DSH_HOME/sessions/<projectKey(cwd)>/<会话 id>/session.v4.jsonl.zstd
 | `POST /api/dsh-session-manager/state` | 拉全量数据（顺带补搬老条目、巡检一次缓冲站） |
 | `POST /api/dsh-session-manager/settings` | `{ bufferHours }` / `{ titleCacheHours }` / `{ reset: true }`，字段可单独或一起提交 |
 | `POST /api/dsh-session-manager/lock` | `{ sessionId, locked }` |
-| `POST /api/dsh-session-manager/delete` | `{ sessionId, title, workspaceId, workspaceTitle }` |
+| `POST /api/dsh-session-manager/delete` | `{ sessionId, title, workspaceId, workspaceTitle }` → `{ ok, purged, bufferHours }` |
 | `POST /api/dsh-session-manager/delete-many` | `{ sessionIds, titles?, meta? }`，逐个处理并返回 `{ done, failed }` 两份清单 |
 | `POST /api/dsh-session-manager/restore` | `{ sessionId }` |
 | `POST /api/dsh-session-manager/purge` | `{ sessionId }`，缓冲站里立即彻底删除 |

@@ -21,6 +21,11 @@ workspace, with a lock button and a delete button on each row.
 - **Delete with a second confirmation** — the row expands into a confirm bar that tells you exactly what
   will happen, including how long the session stays recoverable. With a buffer of 0 it says outright
   that the deletion cannot be undone.
+- **A “Delete this session” row in the sidebar right-click menu** — no need to open Settings first.
+  A menu row has no room for an inline confirm bar, so the confirm step is carried by the recycle bin:
+  a notice appears right after the click and states how long the session stays recoverable. It sits
+  one row above the built-in Archive action (`order: 550`). Locked sessions answer `locked` and sessions
+  in the middle of a turn answer `liveBlocked`; neither is deleted.
 - **Recycle bin** — confirmed deletions drop to the bottom of the page *and disappear from the left
   workspace list*, because the log file is moved out of the session directory rather than merely archived.
 - **Restore** — while the buffer lasts, one click puts the log back where it was. Title, position and
